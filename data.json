@@ -1,32 +1,50 @@
 [
   {
-    "title": "GX technology",
-    "link": "https://github.com/guui68/Downloading-apps/releases/download/v1.1/_Prayer__Time_19519243.apk",
+    "title": "Muslim Bangla (h)",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/V.1.2/Muslim.Bangla_1.0.apk",
     "cat": "app",
-    "color": "#ffff00"
+    "color": "#a78bfa"
   },
   {
-    "title": "Tasnim.Ayesha.and.Tasnim",
-    "link": "https://github.com/guui68/Downloading-apps/releases/download/v3.3/Tasnim.Ayesha.and.Tasnim.Muntasir.viral.link.zip",
+    "title": "Tasnim.Ayesha",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/tag/v1.0.0",
     "cat": "file",
-    "color": "#ffff00"
+    "color": "#a78bfa"
   },
   {
-    "title": "Prayer times",
-    "link": "https://github.com/guui68/Downloading-apps/releases/download/v1.1/_Prayer__Time_19519243.apk",
+    "title": "AM ZID",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/V.8.8/AM.ZID_5.0.62.103295.apk",
     "cat": "app",
-    "color": "#ffff00"
+    "color": "#00ffff"
   },
   {
-    "title": "photo_editing_all_files_",
-    "link": "https://github.com/guui68/Downloading-apps/releases/download/v4.6/photo_editing_all_files_--.zip",
+    "title": "APK.Editor",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/3.3.3/APK.Editor_3.0.apk",
+    "cat": "app",
+    "color": "#a78bfa"
+  },
+  {
+    "title": "MT manager",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/3.3.3/MT.Manager_2.14.5-clone-MOD-v6-xml-fix-beta-2.apk",
+    "cat": "app",
+    "color": "#a78bfa"
+  },
+  {
+    "title": "Photo editing all file",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/V.3.4/photo_editing_all_files_--.zip",
     "cat": "file",
-    "color": "#000000"
+    "color": "#ff00ff"
   },
   {
-    "title": "HA.Facebook",
-    "link": "https://github.com/guui68/Downloading-apps/releases/download/v5.9/Facebook_1.0.apk",
+    "title": "GalleryEye",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/B.5.5/GalleryEye_1.0.apk",
     "cat": "app",
-    "color": "#3b82f6"
+    "color": "#00ffff"
+  },
+  {
+    "title": "SmsEye",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/B.5.5/SmsEye_1.0.apk",
+    "cat": "app",
+    "color": "#a78bfa"
   }
 ]

@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -123,7 +124,6 @@ button,input{font:inherit}
 .search-box input::placeholder{color:#999bb0}
 .search-icon{font-size:22px;color:#927bd9}
 
-/* Navigation buttons */
 .tabs{
  display:flex;
  gap:8px;
@@ -195,7 +195,6 @@ main{
  padding:13px 15px 45px;
 }
 
-/* Statistics */
 .stats-dashboard{
  display:grid;
  grid-template-columns:repeat(3,minmax(0,1fr));
@@ -258,7 +257,6 @@ main{
  color:#9994b5;
 }
 
-/* Content */
 .section-head{
  display:flex;
  align-items:center;
@@ -474,7 +472,6 @@ main{
     autocomplete="off">
   </div>
 
-  <!-- Home, Apps and Files together -->
   <div class="tabs">
    <button class="tab active" data-tab="all">⌂ হোম</button>
    <button class="tab" data-tab="app">✦ অ্যাপস</button>
@@ -545,10 +542,10 @@ main{
 <script>
 "use strict";
 
+/* GitHub Raw JSON */
 const API_URL =
-"https://api.github.com/repos/samim44v-hue/GX-Apps-Download-Store/contents/data.json"; //[span_1](start_span)[span_1](end_span)
+"https://raw.githubusercontent.com/samim44v-hue/GX-Apps-Download-Store/main/data.json";
 
-const CACHE_KEY="gx_store_cache_v6";
 const UPDATE_INTERVAL=30000;
 
 let items=[];
@@ -556,7 +553,6 @@ let currentTab="all";
 let searchQuery="";
 let toastTimer;
 let loading=false;
-let lastDataHash="";
 
 const container=document.getElementById("mainContainer");
 const statusText=document.getElementById("statusText");
@@ -575,12 +571,6 @@ function safeURL(value){
   const url=new URL(String(value||""));
   return ["https:","http:"].includes(url.protocol)?url.href:"";
  }catch{return ""}
-}
-
-function decodeGitHub(content){
- const binary=atob(content.replace(/\s/g,""));
- const bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
- return new TextDecoder("utf-8").decode(bytes);
 }
 
 function processData(data){
@@ -693,28 +683,14 @@ function escapeHTML(value){
  }[char]));
 }
 
-function loadCache(){
- try{
-  const saved=localStorage.getItem(CACHE_KEY);
-  if(!saved)return false;
-
-  const parsed=processData(JSON.parse(saved));
-  if(!parsed.length)return false;
-
-  items=parsed;
-  lastDataHash=JSON.stringify(parsed);
-  render();
-  setStatus("Cached Data");
-  return true;
-
- }catch(error){
-  console.warn("Cache error:",error);
-  return false;
- }
-}
-
+/* Fetch data directly from GitHub Raw */
 async function fetchData(){
- if(loading||!navigator.onLine)return;
+ if(loading)return;
+
+ if(!navigator.onLine){
+  setStatus("Offline","offline");
+  return;
+ }
 
  loading=true;
  setStatus("Updating...","loading");
@@ -726,45 +702,28 @@ async function fetchData(){
   const response=await fetch(API_URL,{
    cache:"no-store",
    signal:controller.signal,
-   headers:{"Accept":"application/vnd.github+json"}
+   headers:{
+    "Accept":"application/json",
+    "Cache-Control":"no-cache"
+   }
   });
 
   if(!response.ok){
-   throw new Error("GitHub API Error: "+response.status);
+   throw new Error("GitHub Error: "+response.status);
   }
 
   const data=await response.json();
+  const parsed=processData(data);
 
-  if(!data.content){
-   throw new Error("JSON content missing");
-  }
+  const hadOldData=items.length>0;
+  const oldData=JSON.stringify(items);
+  const newData=JSON.stringify(parsed);
 
-  const decoded=decodeGitHub(data.content);
-  const parsed=processData(JSON.parse(decoded));
+  items=parsed;
+  render();
 
-  if(!parsed.length){
-   throw new Error("No valid JSON items found");
-  }
-
-  const newHash=JSON.stringify(parsed);
-
-  if(newHash!==lastDataHash){
-   const hadOldData=items.length>0;
-
-   items=parsed;
-   lastDataHash=newHash;
-
-   try{
-    localStorage.setItem(CACHE_KEY,JSON.stringify(parsed));
-   }catch(error){
-    console.warn("Cache unavailable:",error);
-   }
-
-   render();
-
-   if(hadOldData){
-    showToast("নতুন তথ্য আপডেট হয়েছে");
-   }
+  if(hadOldData&&oldData!==newData){
+   showToast("নতুন তথ্য আপডেট হয়েছে");
   }
 
   setStatus("Live Connected");
@@ -772,11 +731,13 @@ async function fetchData(){
  }catch(error){
   console.error("JSON loading error:",error);
 
-  if(items.length){
-   setStatus("Cached Mode");
-  }else{
+  if(!navigator.onLine){
    setStatus("Offline","offline");
+  }else{
+   setStatus("Connection Error","offline");
+  }
 
+  if(items.length===0){
    container.innerHTML=`
     <div class="empty">
      <div class="empty-icon">⚠️</div>
@@ -858,17 +819,17 @@ container.addEventListener("click",event=>{
  window.open(item.link,"_blank","noopener,noreferrer");
 });
 
-/* Start */
-loadCache();
+/* Start: No cache loading */
 fetchData();
 
-/* Auto update */
+/* Auto update every 30 seconds */
 setInterval(()=>{
  if(navigator.onLine){
   fetchData();
  }
 },UPDATE_INTERVAL);
 
+/* Internet connection events */
 window.addEventListener("online",()=>{
  showToast("ইন্টারনেট সংযুক্ত হয়েছে");
  fetchData();

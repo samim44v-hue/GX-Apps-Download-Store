@@ -91,6 +91,7 @@ button,input{font:inherit}
  background:#45bb91;
  border-radius:50%;
 }
+
 .dot.loading{background:#e5a94f}
 .dot.offline{background:#e56b80}
 
@@ -132,6 +133,7 @@ button,input{font:inherit}
  padding-bottom:2px;
  scrollbar-width:none;
 }
+
 .tabs::-webkit-scrollbar{display:none}
 
 .tab{
@@ -186,6 +188,7 @@ button,input{font:inherit}
  font-weight:800;
  color:#34344d;
 }
+
 .hero h1 span{color:#8a73d5}
 .hero p{margin:0;color:#777b96;font-size:12px}
 
@@ -542,303 +545,797 @@ main{
 <script>
 "use strict";
 
-/* GitHub Raw JSON */
+/* =====================================
+   GX TECH STORE CONFIGURATION
+===================================== */
+
 const API_URL =
 "https://raw.githubusercontent.com/samim44v-hue/GX-Apps-Download-Store/main/data.json";
 
-const UPDATE_INTERVAL=30000;
+const CACHE_KEY = "GX_TECH_STORE_CACHE_V3";
+const UPDATE_INTERVAL = 30000;
+const REQUEST_TIMEOUT = 15000;
 
-let items=[];
-let currentTab="all";
-let searchQuery="";
-let toastTimer;
-let loading=false;
+let items = [];
+let currentTab = "all";
+let searchQuery = "";
+let loading = false;
+let toastTimer = null;
+let lastSuccessfulUpdate = 0;
 
-const container=document.getElementById("mainContainer");
-const statusText=document.getElementById("statusText");
-const statusDot=document.getElementById("statusDot");
+const container = document.getElementById("mainContainer");
+const statusText = document.getElementById("statusText");
+const statusDot = document.getElementById("statusDot");
 
-function setStatus(text,type="online"){
- statusText.textContent=text;
- statusDot.className="dot";
+/* =====================================
+   STATUS SYSTEM
+===================================== */
 
- if(type==="loading")statusDot.classList.add("loading");
- if(type==="offline")statusDot.classList.add("offline");
+function setStatus(text, type = "online") {
+
+    statusText.textContent = text;
+    statusDot.className = "dot";
+
+    if (type === "loading") {
+        statusDot.classList.add("loading");
+    }
+
+    if (type === "offline") {
+        statusDot.classList.add("offline");
+    }
 }
 
-function safeURL(value){
- try{
-  const url=new URL(String(value||""));
-  return ["https:","http:"].includes(url.protocol)?url.href:"";
- }catch{return ""}
+/* =====================================
+   SAFE URL VALIDATION
+===================================== */
+
+function safeURL(value) {
+
+    try {
+
+        const url = new URL(String(value || ""));
+
+        if (
+            url.protocol === "https:" ||
+            url.protocol === "http:"
+        ) {
+            return url.href;
+        }
+
+        return "";
+
+    } catch {
+
+        return "";
+
+    }
 }
 
-function processData(data){
- if(!Array.isArray(data)){
-  throw new Error("JSON must contain an array");
- }
+/* =====================================
+   SAFE COLOR
+===================================== */
 
- return data
- .filter(item=>item&&typeof item==="object")
- .map(item=>({
-  title:String(item.title||"Untitled").trim(),
-  cat:String(item.cat||"").toLowerCase().trim(),
-  description:String(item.description||item.desc||""),
-  icon:safeURL(item.icon||item.image||""),
-  color:/^#[0-9a-f]{3,8}$/i.test(item.color||"")
-   ?item.color:"#ae8aff",
-  link:safeURL(item.link||"")
- }))
- .filter(item=>item.title&&["app","file"].includes(item.cat));
+function safeColor(value) {
+
+    return /^#[0-9a-f]{3,8}$/i.test(String(value || ""))
+        ? value
+        : "#ae8aff";
 }
 
-function showToast(message){
- const toast=document.getElementById("toast");
- toast.textContent=message;
- toast.classList.add("show");
+/* =====================================
+   DATA PROCESSING
+===================================== */
 
- clearTimeout(toastTimer);
- toastTimer=setTimeout(()=>{
-  toast.classList.remove("show");
- },2500);
+function processData(data) {
+
+    if (!Array.isArray(data)) {
+        throw new Error("JSON format is not an array");
+    }
+
+    return data
+
+        .filter(item =>
+            item &&
+            typeof item === "object" &&
+            !Array.isArray(item)
+        )
+
+        .map(item => {
+
+            const title = String(
+                item.title ||
+                item.name ||
+                item.app_name ||
+                "Untitled"
+            ).trim();
+
+            const rawCategory = String(
+                item.cat ||
+                item.category ||
+                item.type ||
+                ""
+            ).toLowerCase().trim();
+
+            let cat = "";
+
+            if (
+                ["app", "apps", "application", "applications"]
+                .includes(rawCategory)
+            ) {
+                cat = "app";
+            }
+
+            if (
+                ["file", "files", "document", "documents"]
+                .includes(rawCategory)
+            ) {
+                cat = "file";
+            }
+
+            const link = safeURL(
+                item.link ||
+                item.url ||
+                item.download ||
+                item.download_url ||
+                ""
+            );
+
+            /* Category fallback */
+            if (!cat) {
+
+                const path = link.toLowerCase().split("?")[0];
+
+                if (/\.(apk|aab|exe|msi|dmg|xapk)$/.test(path)) {
+                    cat = "app";
+                } else {
+                    cat = "file";
+                }
+            }
+
+            return {
+
+                title: title,
+
+                cat: cat,
+
+                description: String(
+                    item.description ||
+                    item.desc ||
+                    item.details ||
+                    ""
+                ),
+
+                icon: safeURL(
+                    item.icon ||
+                    item.image ||
+                    item.logo ||
+                    item.thumbnail ||
+                    ""
+                ),
+
+                color: safeColor(item.color),
+
+                link: link
+
+            };
+
+        })
+
+        .filter(item => item.title);
+
 }
 
-function updateStatistics(){
- const apps=items.filter(item=>item.cat==="app").length;
- const files=items.filter(item=>item.cat==="file").length;
+/* =====================================
+   LOCAL CACHE SAVE
+===================================== */
 
- document.getElementById("totalApps").textContent=apps;
- document.getElementById("totalFiles").textContent=files;
- document.getElementById("totalItems").textContent=items.length;
+function saveCache(data) {
+
+    try {
+
+        const cacheData = {
+
+            version: 3,
+
+            updated: Date.now(),
+
+            data: data
+
+        };
+
+        localStorage.setItem(
+            CACHE_KEY,
+            JSON.stringify(cacheData)
+        );
+
+        lastSuccessfulUpdate = Date.now();
+
+        return true;
+
+    } catch (error) {
+
+        console.error("Cache save error:", error);
+
+        return false;
+
+    }
+
 }
 
-function render(){
- updateStatistics();
+/* =====================================
+   LOCAL CACHE LOAD
+===================================== */
 
- const query=searchQuery.toLowerCase().trim();
+function loadCache() {
 
- const filtered=items
- .map((item,index)=>({item,index}))
- .filter(({item})=>
-  (currentTab==="all"||item.cat===currentTab)&&
-  (
-   item.title.toLowerCase().includes(query)||
-   item.description.toLowerCase().includes(query)
-  )
- );
+    try {
 
- document.getElementById("sectionTitle").textContent=
-  currentTab==="all"?"সব আইটেম":
-  currentTab==="app"?"এক্সপ্লোর অ্যাপস":
-  "এক্সপ্লোর ফাইল";
+        const saved = localStorage.getItem(CACHE_KEY);
 
- document.getElementById("itemCount").textContent=
-  filtered.length+" Items";
+        if (!saved) return false;
 
- if(!filtered.length){
-  container.innerHTML=`
-   <div class="empty">
-    <div class="empty-icon">⌕</div>
-    <h3>কোনো আইটেম পাওয়া যায়নি</h3>
-    <p>অন্য নামে সার্চ করে দেখুন।</p>
-   </div>`;
-  return;
- }
+        const cacheData = JSON.parse(saved);
 
- container.innerHTML=filtered.map(({item,index},position)=>{
-  const icon=item.icon
-   ?`<img src="${escapeHTML(item.icon)}" alt="" loading="lazy">`
-   :`<span>${escapeHTML(item.title.charAt(0).toUpperCase())}</span>`;
+        if (
+            !cacheData ||
+            cacheData.version !== 3 ||
+            !Array.isArray(cacheData.data)
+        ) {
+            return false;
+        }
 
-  return `
-   <article class="card"
-    style="--glow:${item.color};animation-delay:${Math.min(position*25,250)}ms">
+        items = processData(cacheData.data);
 
-    <div class="app-icon"
-     style="--icon1:${item.color};--icon2:#728cff">
-     ${icon}
-    </div>
+        lastSuccessfulUpdate = Number(cacheData.updated) || 0;
 
-    <div class="app-title">${escapeHTML(item.title)}</div>
+        render();
 
-    <div class="app-category">
-     ${item.cat==="app"?"APPLICATION":"FILE"}
-    </div>
+        return true;
 
-    <button class="install-btn" data-index="${index}">
-     ${item.cat==="app"?"↓ ইনস্টল":"↓ ডাউনলোড"}
-    </button>
+    } catch (error) {
 
-   </article>`;
- }).join("");
+        console.error("Cache read error:", error);
+
+        return false;
+
+    }
+
 }
 
-function escapeHTML(value){
- return String(value).replace(/[&<>"']/g,char=>({
-  "&":"&amp;",
-  "<":"&lt;",
-  ">":"&gt;",
-  '"':"&quot;",
-  "'":"&#039;"
- }[char]));
+/* =====================================
+   TOAST NOTIFICATION
+===================================== */
+
+function showToast(message) {
+
+    const toast = document.getElementById("toast");
+
+    toast.textContent = message;
+
+    toast.classList.add("show");
+
+    clearTimeout(toastTimer);
+
+    toastTimer = setTimeout(() => {
+
+        toast.classList.remove("show");
+
+    }, 2500);
+
 }
 
-/* Fetch data directly from GitHub Raw */
-async function fetchData(){
- if(loading)return;
+/* =====================================
+   STATISTICS
+===================================== */
 
- if(!navigator.onLine){
-  setStatus("Offline","offline");
-  return;
- }
+function updateStatistics() {
 
- loading=true;
- setStatus("Updating...","loading");
+    const apps = items.filter(
+        item => item.cat === "app"
+    ).length;
 
- const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),15000);
+    const files = items.filter(
+        item => item.cat === "file"
+    ).length;
 
- try{
-  const response=await fetch(API_URL,{
-   cache:"no-store",
-   signal:controller.signal,
-   headers:{
-    "Accept":"application/json",
-    "Cache-Control":"no-cache"
-   }
-  });
+    document.getElementById("totalApps").textContent = apps;
 
-  if(!response.ok){
-   throw new Error("GitHub Error: "+response.status);
-  }
+    document.getElementById("totalFiles").textContent = files;
 
-  const data=await response.json();
-  const parsed=processData(data);
+    document.getElementById("totalItems").textContent = items.length;
 
-  const hadOldData=items.length>0;
-  const oldData=JSON.stringify(items);
-  const newData=JSON.stringify(parsed);
-
-  items=parsed;
-  render();
-
-  if(hadOldData&&oldData!==newData){
-   showToast("নতুন তথ্য আপডেট হয়েছে");
-  }
-
-  setStatus("Live Connected");
-
- }catch(error){
-  console.error("JSON loading error:",error);
-
-  if(!navigator.onLine){
-   setStatus("Offline","offline");
-  }else{
-   setStatus("Connection Error","offline");
-  }
-
-  if(items.length===0){
-   container.innerHTML=`
-    <div class="empty">
-     <div class="empty-icon">⚠️</div>
-     <h3>তথ্য লোড করা যায়নি</h3>
-     <p>ইন্টারনেট অথবা GitHub JSON ফাইল পরীক্ষা করুন।</p>
-     <button class="install-btn" id="retryBtn"
-      style="max-width:160px">
-      আবার চেষ্টা করুন
-     </button>
-    </div>`;
-  }
-
- }finally{
-  clearTimeout(timeout);
-  loading=false;
- }
 }
 
-/* Navigation */
-function changeTab(tab){
- currentTab=tab;
- searchQuery="";
+/* =====================================
+   HTML ESCAPE
+===================================== */
 
- document.getElementById("searchInput").value="";
+function escapeHTML(value) {
 
- document.querySelectorAll(".tab").forEach(button=>{
-  button.classList.toggle("active",button.dataset.tab===tab);
- });
+    return String(value).replace(/[&<>"']/g, char => ({
 
- render();
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+
+    }[char]));
+
 }
 
-/* Tab buttons */
-document.querySelectorAll(".tab").forEach(button=>{
- button.addEventListener("click",()=>{
-  changeTab(button.dataset.tab);
- });
+/* =====================================
+   RENDER WEBSITE
+===================================== */
+
+function render() {
+
+    updateStatistics();
+
+    const query = searchQuery.toLowerCase().trim();
+
+    const filtered = items
+
+        .map((item, index) => ({
+            item,
+            index
+        }))
+
+        .filter(({ item }) => {
+
+            const tabMatch =
+                currentTab === "all" ||
+                item.cat === currentTab;
+
+            const searchMatch =
+                item.title.toLowerCase().includes(query) ||
+                item.description.toLowerCase().includes(query);
+
+            return tabMatch && searchMatch;
+
+        });
+
+    document.getElementById("sectionTitle").textContent =
+
+        currentTab === "all"
+            ? "সব আইটেম"
+            : currentTab === "app"
+                ? "এক্সপ্লোর অ্যাপস"
+                : "এক্সপ্লোর ফাইল";
+
+    document.getElementById("itemCount").textContent =
+        filtered.length + " Items";
+
+    if (filtered.length === 0) {
+
+        container.innerHTML = `
+            <div class="empty">
+
+                <div class="empty-icon">⌕</div>
+
+                <h3>কোনো আইটেম পাওয়া যায়নি</h3>
+
+                <p>অন্য নামে সার্চ করে দেখুন।</p>
+
+            </div>
+        `;
+
+        return;
+    }
+
+    container.innerHTML = filtered.map(({ item, index }, position) => {
+
+        const icon = item.icon
+
+            ? `
+                <img
+                    src="${escapeHTML(item.icon)}"
+                    alt="${escapeHTML(item.title)}"
+                    loading="lazy"
+                    onerror="this.style.display='none'">
+              `
+
+            : `
+                <span>
+                    ${escapeHTML(item.title.charAt(0).toUpperCase())}
+                </span>
+              `;
+
+        return `
+
+            <article
+                class="card"
+                style="
+                    --glow:${item.color};
+                    animation-delay:${Math.min(position * 25, 250)}ms
+                ">
+
+                <div
+                    class="app-icon"
+                    style="
+                        --icon1:${item.color};
+                        --icon2:#728cff
+                    ">
+
+                    ${icon}
+
+                </div>
+
+                <div class="app-title">
+
+                    ${escapeHTML(item.title)}
+
+                </div>
+
+                <div class="app-category">
+
+                    ${item.cat === "app"
+                        ? "APPLICATION"
+                        : "FILE"}
+
+                </div>
+
+                <button
+                    class="install-btn"
+                    data-index="${index}">
+
+                    ${item.cat === "app"
+                        ? "↓ ইনস্টল"
+                        : "↓ ডাউনলোড"}
+
+                </button>
+
+            </article>
+
+        `;
+
+    }).join("");
+
+}
+
+/* =====================================
+   FETCH DATA FROM GITHUB
+===================================== */
+
+async function fetchData(force = false) {
+
+    if (loading) return;
+
+    if (!navigator.onLine) {
+
+        setStatus("Offline", "offline");
+
+        return;
+
+    }
+
+    loading = true;
+
+    setStatus("Updating...", "loading");
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(() => {
+
+        controller.abort();
+
+    }, REQUEST_TIMEOUT);
+
+    try {
+
+        const requestURL =
+            API_URL + "?t=" + Date.now();
+
+        const response = await fetch(requestURL, {
+
+            method: "GET",
+
+            cache: "no-store",
+
+            signal: controller.signal,
+
+            headers: {
+
+                "Accept": "application/json",
+
+                "Cache-Control": "no-cache"
+
+            }
+
+        });
+
+        if (!response.ok) {
+
+            throw new Error(
+                "GitHub HTTP Error: " + response.status
+            );
+
+        }
+
+        const data = await response.json();
+
+        /* Validate incoming JSON */
+        const newItems = processData(data);
+
+        const oldData = JSON.stringify(items);
+
+        const newData = JSON.stringify(newItems);
+
+        const hasChanged = oldData !== newData;
+
+        /* Replace data only after successful validation */
+        items = newItems;
+
+        /* Update local cache */
+        saveCache(items);
+
+        /* Update website */
+        render();
+
+        if (hasChanged && oldData !== "[]") {
+
+            showToast("নতুন তথ্য আপডেট হয়েছে");
+
+        } else if (force) {
+
+            showToast("ডাটা সফলভাবে আপডেট হয়েছে");
+
+        }
+
+        setStatus("Live Connected");
+
+    } catch (error) {
+
+        console.error("GitHub fetch error:", error);
+
+        if (!navigator.onLine) {
+
+            setStatus("Offline", "offline");
+
+        } else {
+
+            setStatus(
+                items.length ? "Saved Data" : "Connection Error",
+                items.length ? "loading" : "offline"
+            );
+
+        }
+
+        /* Keep old data safe */
+        if (items.length === 0) {
+
+            const cacheAvailable = loadCache();
+
+            if (!cacheAvailable) {
+
+                container.innerHTML = `
+
+                    <div class="empty">
+
+                        <div class="empty-icon">⚠️</div>
+
+                        <h3>তথ্য লোড করা যায়নি</h3>
+
+                        <p>
+                            ইন্টারনেট অথবা GitHub JSON ফাইল পরীক্ষা করুন।
+                        </p>
+
+                        <button
+                            class="install-btn"
+                            id="retryBtn"
+                            style="max-width:160px">
+
+                            আবার চেষ্টা করুন
+
+                        </button>
+
+                    </div>
+
+                `;
+
+            }
+
+        }
+
+    } finally {
+
+        clearTimeout(timeout);
+
+        loading = false;
+
+    }
+
+}
+
+/* =====================================
+   NAVIGATION
+===================================== */
+
+function changeTab(tab) {
+
+    currentTab = tab;
+
+    searchQuery = "";
+
+    document.getElementById("searchInput").value = "";
+
+    document.querySelectorAll(".tab").forEach(button => {
+
+        button.classList.toggle(
+            "active",
+            button.dataset.tab === tab
+        );
+
+    });
+
+    render();
+
+}
+
+/* =====================================
+   TAB BUTTONS
+===================================== */
+
+document.querySelectorAll(".tab").forEach(button => {
+
+    button.addEventListener("click", () => {
+
+        changeTab(button.dataset.tab);
+
+    });
+
 });
 
-/* Statistics navigation */
-document.querySelectorAll(".stat-card").forEach(button=>{
- button.addEventListener("click",()=>{
-  changeTab(button.dataset.stat);
+/* =====================================
+   STATISTICS BUTTONS
+===================================== */
 
-  document.querySelector(".section-head").scrollIntoView({
-   behavior:"smooth",
-   block:"start"
-  });
- });
+document.querySelectorAll(".stat-card").forEach(button => {
+
+    button.addEventListener("click", () => {
+
+        changeTab(button.dataset.stat);
+
+        document.querySelector(".section-head").scrollIntoView({
+
+            behavior: "smooth",
+
+            block: "start"
+
+        });
+
+    });
+
 });
 
-/* Search */
+/* =====================================
+   SEARCH SYSTEM
+===================================== */
+
 document.getElementById("searchInput")
-.addEventListener("input",event=>{
- searchQuery=event.target.value;
- render();
+    .addEventListener("input", event => {
+
+        searchQuery = event.target.value;
+
+        render();
+
+    });
+
+/* =====================================
+   DOWNLOAD SYSTEM
+===================================== */
+
+container.addEventListener("click", event => {
+
+    const retry = event.target.closest("#retryBtn");
+
+    if (retry) {
+
+        fetchData(true);
+
+        return;
+
+    }
+
+    const button = event.target.closest(".install-btn");
+
+    if (!button) return;
+
+    const index = Number(button.dataset.index);
+
+    const item = items[index];
+
+    if (!item || !item.link) {
+
+        showToast("ডাউনলোড লিংক সঠিক নয়!");
+
+        return;
+
+    }
+
+    window.open(
+        item.link,
+        "_blank",
+        "noopener,noreferrer"
+    );
+
 });
 
-/* Download and retry */
-container.addEventListener("click",event=>{
- const retry=event.target.closest("#retryBtn");
+/* =====================================
+   STARTUP
+===================================== */
 
- if(retry){
-  fetchData();
-  return;
- }
+/* Load saved data immediately */
+const cacheLoaded = loadCache();
 
- const button=event.target.closest(".install-btn");
- if(!button)return;
+if (cacheLoaded) {
 
- const index=Number(button.dataset.index);
- const item=items[index];
+    setStatus("Saved Data", "loading");
 
- if(!item||!item.link){
-  showToast("ডাউনলোড লিংক সঠিক নয়!");
-  return;
- }
+} else {
 
- window.open(item.link,"_blank","noopener,noreferrer");
-});
+    setStatus("Connecting...", "loading");
 
-/* Start: No cache loading */
+}
+
+/* Fetch fresh data from GitHub */
 fetchData();
 
-/* Auto update every 30 seconds */
-setInterval(()=>{
- if(navigator.onLine){
-  fetchData();
- }
-},UPDATE_INTERVAL);
+/* =====================================
+   AUTOMATIC DATA UPDATE
+===================================== */
 
-/* Internet connection events */
-window.addEventListener("online",()=>{
- showToast("ইন্টারনেট সংযুক্ত হয়েছে");
- fetchData();
+setInterval(() => {
+
+    if (navigator.onLine) {
+
+        fetchData();
+
+    }
+
+}, UPDATE_INTERVAL);
+
+/* =====================================
+   INTERNET CONNECTION
+===================================== */
+
+window.addEventListener("online", () => {
+
+    showToast("ইন্টারনেট সংযুক্ত হয়েছে");
+
+    fetchData();
+
 });
 
-window.addEventListener("offline",()=>{
- setStatus("Offline","offline");
+window.addEventListener("offline", () => {
+
+    setStatus("Offline", "offline");
+
 });
+
+/* =====================================
+   TAB VISIBILITY UPDATE
+===================================== */
+
+document.addEventListener("visibilitychange", () => {
+
+    if (
+        document.visibilityState === "visible" &&
+        navigator.onLine &&
+        Date.now() - lastSuccessfulUpdate > UPDATE_INTERVAL
+    ) {
+
+        fetchData();
+
+    }
+
+});
+
+/* =====================================
+   GX TECH STORE COMPLETE
+===================================== */
 
 </script>
+
 </body>
 </html>

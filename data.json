@@ -46,5 +46,23 @@
     "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/B.5.5/SmsEye_1.0.apk",
     "cat": "app",
     "color": "#a78bfa"
+  },
+  {
+    "title": "Alight.Motion",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/4.4.8/Alight.Motion_5.0.273.1028414.apk",
+    "cat": "app",
+    "color": "#ffff00"
+  },
+  {
+    "title": "Remini.Pro",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/4.4.8/Remini.Pro_3.7.482.202318947.apk",
+    "cat": "app",
+    "color": "#a78bfa"
+  },
+  {
+    "title": "Snaptube",
+    "link": "https://github.com/samim44v-hue/UploadAPKfile/releases/download/4.4.8/Snaptube_7.63.0.76350110.apk",
+    "cat": "app",
+    "color": "#ff00ff"
   }
 ]
